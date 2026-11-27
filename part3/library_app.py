@@ -117,8 +117,10 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
 
 def return_tool(conn, checkout_id, return_date):
     """Record a return, store the late fee, and return the fee as a Decimal."""
-    cursor = conn.cursor()
+   
     fee = Decimal("0.00")
+
+    cursor = conn.cursor()
     try:
         cursor.execute(
             "SELECT checkout_id, member_id, tool_id, due_date, return_date FROM `checkout` "
@@ -133,12 +135,20 @@ def return_tool(conn, checkout_id, return_date):
         if checkout[4]:  # return_date is not None
             raise AlreadyReturned()
 
+        days_late = return_date - checkout[3]
+        cursor.execute(
+            #https://www.geeksforgeeks.org/sql/sql-subquery/
+            "SELECT daily_late_fee FROM `category` WHERE category_id = (SELECT category_id FROM tool WHERE tool_id = %s)", (checkout[2],)
+        )
 
-#!!!       #fee = Decimal(str(max(0, (return_date - checkout[3]).days)) * Decimal("x")) #x = late fee per day, replace with actual value  
+        daily_fee = cursor.fetchone()[0]
+        
+        fee = Decimal(str(max(0, days_late))) * daily_fee
         return fee
 
     except Exception: #check for exception message req
-        cursor.rollback()
+        conn.rollback()
+        raise
     finally:
         cursor.close()
 

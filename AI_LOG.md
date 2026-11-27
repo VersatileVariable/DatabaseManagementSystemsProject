@@ -317,3 +317,87 @@ with open(filename, "r", newline="") as csvfile:
 print("Number of occurrences where the second date is earlier:", aggregate)
 
 With the two sample rows shown, the count is 0: the second date is later in the first row and equal in the second. If your file does have a header, keep next(csvreader) to skip it.
+
+
+
+
+
+
+
+
+PART 3 -----
+
+Nov. 26:
+
+Purpose: test was still failing after adding logic, after I realized my exception block caught an exception and never reraised it.
+
+
+Prompt: 
+Remember you can only use AI assistants to explain concepts, interpret error messages, and help debug. You may not submit AI-generated designs, queries, or code you do not understand. Record any AI use in AI_LOG.md: the date, the tool, what you asked, and what you did with the answer.
+
+why does this fail?
+
+def return_tool(conn, checkout_id, return_date):
+    """Record a return, store the late fee, and return the fee as a Decimal."""
+   
+    fee = Decimal("0.00")
+
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT checkout_id, member_id, tool_id, due_date, return_date FROM `checkout` "
+            "WHERE checkout_id = %s", (checkout_id,)
+        )
+
+        checkout = cursor.fetchone()
+
+        #Raise NotFound if the checkout does not exist and AlreadyReturned if it already has a return date.
+        if not checkout:
+            raise NotFound()
+        if checkout[4]:  # return_date is not None
+            raise AlreadyReturned()
+
+        days_late = return_date - checkout[3]
+        cursor.execute(
+            #https://www.geeksforgeeks.org/sql/sql-subquery/
+            "SELECT daily_late_fee FROM `category` WHERE category_id = (SELECT category_id FROM tool WHERE tool_id = %s)", (checkout[2],)
+        )
+        conn.commit()
+        
+        daily_fee = cursor.fetchone()[0]
+        
+        fee = Decimal(str(max(0, days_late)) * daily_fee) #x = late fee per day, replace with actual value  
+        return fee
+
+    except Exception: #check for exception message req
+        conn.rollback()
+    finally:
+        cursor.close()
+
+FAIL  return_tool raises NotFound: AssertionError: expected NotFound
+
+
+Response:
+
+Why it fails
+
+NotFound does get raised. Your own except block then catches it and throws it away.
+
+python
+except Exception:
+    conn.rollback()
+
+NotFound is a subclass of Exception, so this block catches it. It rolls back and then doesn't re-raise anything. The finally runs, and the function ends without a return, so it returns None. The test expected the exception to reach it, and it never does. AlreadyReturned gets swallowed the same way.
+
+How to fix it: after cleaning up in an except block, you need to let the exception keep going. In Python, a bare raise inside an except block re-raises the exception that's currently being handled. Your rollback still happens, and the caller still sees the error.
+
+Other bugs you'll hit next
+
+Because every exception is swallowed, these are hidden right now:
+
+days_late isn't a number. Subtracting two date objects gives a timedelta, not an integer, and max(0, timedelta) raises a TypeError. Look at what attribute a timedelta has for its number of days.
+The parentheses in the fee line are wrong. Decimal(str(max(0, days_late)) * daily_fee) works out str(...) * daily_fee first, and a string times a Decimal is a TypeError. Look at which part should become a Decimal before you multiply.
+Nothing is written to the database. The docstring says "record a return, store the late fee," but the function only runs two SELECTs. It never updates the checkout row with the return date or the fee.
+conn.commit() is in an odd spot. Committing after a SELECT does nothing useful. The commit belongs after the write in point 3, once everything has succeeded.
+
+A tip that would have shown all of this sooner: while debugging, temporarily print the exception or re-raise it in the except block. That way the real error shows up instead of a silent None.
