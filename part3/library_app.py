@@ -10,7 +10,7 @@ from decimal import Decimal
 import mysql.connector
 
 # Set this to the borrowing limit in your team's memo.
-BORROWING_LIMIT = 0
+BORROWING_LIMIT = 4
 
 # Graduate students only: a string that makes find_members_unsafe return every member.
 INJECTION_PAYLOAD = ""
@@ -52,23 +52,96 @@ def before_insert_hook():
 def find_members(conn, name_fragment):
     """Return [(member_id, first_name, last_name, email), ...] for members whose first or last name
     contains name_fragment, ignoring case, sorted by member_id."""
-    raise NotImplementedError
 
+    members = []
+
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT member_id, first_name, last_name, email FROM `member` "
+        "WHERE LOWER(first_name) LIKE LOWER(%s) OR LOWER(last_name) LIKE LOWER(%s) "
+        "ORDER BY member_id",
+        #search both cols
+        (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
+    )
+
+    members = cursor.fetchall()
+
+    cursor.close()
+    conn.commit()
+
+    return members
 
 def member_history(conn, member_id):
     """Return [(checkout_id, tool_name, checkout_date, due_date, return_date, late_fee), ...] sorted by
     checkout_date, then checkout_id. Raise NotFound if the member does not exist."""
-    raise NotImplementedError
 
+    history = []
 
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT member_id, first_name, last_name, email FROM `member` "
+        "WHERE member_id = %s", (member_id,))
+
+    #1. member exist: "Raise NotFound if the member does not exist."
+    member = cursor.fetchone()
+    if not member:
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
+#!!!
+    #2. get history
+    cursor.execute(
+        'SELECT c.checkout_id, t.tool_name, c.checkout_date, c.due_date, c.return_date, c.late_fee ' \
+        
+    )
+
+    cursor.close()
+    conn.commit()
+    
+    return member
+
+#!!!
 def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     """Check out a tool and return the new checkout_id. See the handout for the checks and their order."""
+    cursor = conn.cursor()
+
+    # 1. NotFound if the member, tool, or staff member does not exist.
+
+    # 2. MemberSuspended if the member's status is suspended.
+    # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
+    # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
+    # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
+
     raise NotImplementedError
 
 
 def return_tool(conn, checkout_id, return_date):
     """Record a return, store the late fee, and return the fee as a Decimal."""
-    raise NotImplementedError
+    cursor = conn.cursor()
+    fee = Decimal("0.00")
+    try:
+        cursor.execute(
+            "SELECT checkout_id, member_id, tool_id, due_date, return_date FROM `checkout` "
+            "WHERE checkout_id = %s", (checkout_id,)
+        )
+
+        checkout = cursor.fetchone()
+
+        #Raise NotFound if the checkout does not exist and AlreadyReturned if it already has a return date.
+        if not checkout:
+            raise NotFound()
+        if checkout[4]:  # return_date is not None
+            raise AlreadyReturned()
+
+
+#!!!       #fee = Decimal(str(max(0, (return_date - checkout[3]).days)) * Decimal("x")) #x = late fee per day, replace with actual value  
+        return fee
+
+    except Exception: #check for exception message req
+        cursor.rollback()
+    finally:
+        cursor.close()
+
 
 
 def find_members_unsafe(conn, name_fragment):
