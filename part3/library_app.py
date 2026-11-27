@@ -106,13 +106,19 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     cursor = conn.cursor()
 
     # 1. NotFound if the member, tool, or staff member does not exist.
-
+    cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
     # 2. MemberSuspended if the member's status is suspended.
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
     # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
 
-    raise NotImplementedError
+    checkout_id = None
+
+    return checkout_id
 
 
 def return_tool(conn, checkout_id, return_date):
