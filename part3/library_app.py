@@ -88,17 +88,21 @@ def member_history(conn, member_id):
         cursor.close()
         conn.rollback()
         raise NotFound()
-#!!!
+
     #2. get history
     cursor.execute(
-        'SELECT c.checkout_id, t.tool_name, c.checkout_date, c.due_date, c.return_date, c.late_fee ' \
-        
+        "SELECT `c`.checkout_id, `t`.name, `c`.checkout_date, `c`.due_date, `c`.return_date, `c`.late_fee FROM `checkout` `c`"
+        " JOIN `tool` `t`"
+        " ON `c`.tool_id=`t`.tool_id"
+        " WHERE `c`.member_id = %s", (member_id,)
     )
+
+    history = cursor.fetchall()
 
     cursor.close()
     conn.commit()
     
-    return member
+    return history
 
 #!!!
 def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
@@ -112,8 +116,23 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise NotFound()
     # 2. MemberSuspended if the member's status is suspended.
+    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id))
+    if cursor.fetchone() == "suspended":
+        cursor.close()
+        conn.rollback()
+        raise MemberSuspended()
+    #!!!
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
+    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id))
+    if cursor.fetchone() == "needs_repair" or cursor.fetchone() == "retired":
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable()
+    
+    #cursor.execute - NEEDS TO FIND IF IT IS ALREADY CHECKED OUT
+    
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
+
     # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
 
     checkout_id = None
