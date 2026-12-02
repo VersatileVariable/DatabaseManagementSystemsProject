@@ -191,7 +191,7 @@ def return_tool(conn, checkout_id, return_date):
         if checkout[4]:  # return_date is not None
             raise AlreadyReturned()
 
-        days_late = return_date - checkout[3]
+        days_late = (return_date - checkout[3]).days
         cursor.execute(
             #https://www.geeksforgeeks.org/sql/sql-subquery/
             "SELECT daily_late_fee FROM `category` WHERE category_id = (SELECT category_id FROM tool WHERE tool_id = %s)", (checkout[2],)
