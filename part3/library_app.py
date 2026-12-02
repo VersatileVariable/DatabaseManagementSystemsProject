@@ -111,10 +111,12 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
 
     # 1. NotFound if the member, tool, or staff member does not exist.
     cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
+    
     if not cursor.fetchone():
         cursor.close()
         conn.rollback()
         raise NotFound()
+    
     # 2. MemberSuspended if the member's status is suspended.
     cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id))
     if cursor.fetchone() == "suspended":
@@ -151,13 +153,21 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise BorrowingLimitReached()
 
-    
     checkout_id = None
 
 #!!! GEN CHECKOUT ID (maybe could be a rand?)
-#Try https://stackoverflow.com/questions/11088430/sql-select-insert-into-generate-unique-id 
+    cursor.execute(
+        "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=7))
+    )
 
+    #autoincrement
+    checkout_id = cursor.lastrowid
 
+    cursor.close()
+    conn.commit()
+    
     return checkout_id
 
 
