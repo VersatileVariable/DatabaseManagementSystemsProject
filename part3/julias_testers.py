@@ -13,4 +13,9 @@ members = app.find_members(conn, "john")
 #print(members)
 
 member_history = app.member_history(conn, 1873)
-print(member_history)
+#print(member_history)
+
+member_id = 1,873
+#tested_values = 237, 736, 1000
+checkoutTool = app.checkout_tool(conn, 1873, 736, 1, '2026-06-28')
+print(checkoutTool)

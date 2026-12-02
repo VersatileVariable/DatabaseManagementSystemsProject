@@ -115,21 +115,42 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         cursor.close()
         conn.rollback()
         raise NotFound()
+    
+    cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound
+    
+    cursor.execute("SELECT staff_id FROM `staff` WHERE staff_id = %s", (staff_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound
+
+
     # 2. MemberSuspended if the member's status is suspended.
-    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id))
+    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
     if cursor.fetchone() == "suspended":
         cursor.close()
         conn.rollback()
         raise MemberSuspended()
 
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
-    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id))
+    #finds if condition is bad
+    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
     if cursor.fetchone() == "needs_repair" or cursor.fetchone() == "retired":
         cursor.close()
         conn.rollback()
         raise ToolUnavailable()
     
-    #cursor.execute - NEEDS TO FIND IF IT IS ALREADY CHECKED OUT
+    #finds if already checked out
+    cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
+    values = cursor.fetchall()
+    if (None,) in values:
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable
     
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
     cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
@@ -144,6 +165,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
             cursor.close()
             conn.rollback()
             raise CertificationRequired()
+    
     # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
     cursor.execute("SELECT COUNT(*) FROM `checkout` WHERE member_id = %s AND return_date IS NULL", (member_id,))
     if cursor.fetchone()[0] >= BORROWING_LIMIT:
