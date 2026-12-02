@@ -82,7 +82,6 @@ def member_history(conn, member_id):
     cursor.execute(
         "SELECT member_id, first_name, last_name, email FROM `member` "
         "WHERE member_id = %s", (member_id,))
-        "ORDER BY member_id"
 
     #1. member exist: "Raise NotFound if the member does not exist."
     member = cursor.fetchone()
@@ -97,6 +96,7 @@ def member_history(conn, member_id):
         " JOIN `tool` `t`"
         " ON `c`.tool_id=`t`.tool_id"
         " WHERE `c`.member_id = %s", (member_id,)
+        "ORDER BY `c`.checkout_date, `c`.checkout_id"
     )
 
     history = cursor.fetchall()
