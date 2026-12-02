@@ -202,6 +202,12 @@ def return_tool(conn, checkout_id, return_date):
         daily_fee = cursor.fetchone()[0]
         
         fee = Decimal(str(max(0, days_late))) * daily_fee
+
+        cursor.execute(
+            "UPDATE `checkout` SET return_date = %s, late_fee = %s WHERE checkout_id = %s",
+            (return_date, fee, checkout_id)
+        )  
+        
         return fee
 
     except Exception: #check for exception message req
