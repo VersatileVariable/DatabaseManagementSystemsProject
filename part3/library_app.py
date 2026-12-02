@@ -60,6 +60,7 @@ def find_members(conn, name_fragment):
         "SELECT member_id, first_name, last_name, email FROM `member` "
         "WHERE LOWER(first_name) LIKE LOWER(%s) OR LOWER(last_name) LIKE LOWER(%s) "
         "ORDER BY member_id",
+        
         #search both cols
         (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
     )
@@ -81,6 +82,7 @@ def member_history(conn, member_id):
     cursor.execute(
         "SELECT member_id, first_name, last_name, email FROM `member` "
         "WHERE member_id = %s", (member_id,))
+        "ORDER BY member_id"
 
     #1. member exist: "Raise NotFound if the member does not exist."
     member = cursor.fetchone()
