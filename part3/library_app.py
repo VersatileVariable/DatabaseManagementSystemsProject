@@ -121,7 +121,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         cursor.close()
         conn.rollback()
         raise MemberSuspended()
-    #!!!
+
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
     cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id))
     if cursor.fetchone() == "needs_repair" or cursor.fetchone() == "retired":
@@ -132,10 +132,31 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     #cursor.execute - NEEDS TO FIND IF IT IS ALREADY CHECKED OUT
     
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
+    cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
+    category_id = cursor.fetchone()[0]
 
+    cursor.execute("SELECT requires_certification FROM `category` WHERE category_id = %s", (category_id,))
+    requires_certification = cursor.fetchone()[0]
+
+    if requires_certification:
+        cursor.execute("SELECT COUNT(*) FROM `certification` WHERE member_id = %s AND category_id = %s", (member_id, category_id))
+        if cursor.fetchone()[0] == 0:
+            cursor.close()
+            conn.rollback()
+            raise CertificationRequired()
     # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
+    cursor.execute("SELECT COUNT(*) FROM `checkout` WHERE member_id = %s AND return_date IS NULL", (member_id,))
+    if cursor.fetchone()[0] >= BORROWING_LIMIT:
+        cursor.close()
+        conn.rollback()
+        raise BorrowingLimitReached()
 
+    
     checkout_id = None
+
+#!!! GEN CHECKOUT ID (maybe could be a rand?)
+#Try https://stackoverflow.com/questions/11088430/sql-select-insert-into-generate-unique-id 
+
 
     return checkout_id
 
