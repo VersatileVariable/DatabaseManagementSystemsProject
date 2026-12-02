@@ -112,7 +112,19 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise NotFound()
     # 2. MemberSuspended if the member's status is suspended.
+    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
+    status = cursor.fetchone()[0]
+    if status == 'suspended':
+        cursor.close()
+        conn.rollback()
+        raise MemberSuspended()
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
+    cursor.execute("SELECT condition FROM `tool` WHERE tool_id = %s", (tool_id,))
+    condition = cursor.fetchone()[0]
+    if condition in ('needs_repair', 'retired'):
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable()
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
     # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
 
