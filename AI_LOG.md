@@ -327,7 +327,9 @@ With the two sample rows shown, the count is 0: the second date is later in the 
 
 PART 3 -----
 
-Nov. 26:
+Nov. 26: https://claude.ai/share/9f9b7878-fa39-41c3-95cf-2de87e33a527
+
+Tool: Claude
 
 Purpose: test was still failing after adding logic, after I realized my exception block caught an exception and never reraised it.
 
