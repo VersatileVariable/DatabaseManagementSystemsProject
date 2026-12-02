@@ -113,7 +113,6 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
 
     # 1. NotFound if the member, tool, or staff member does not exist.
     cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
-    
     if not cursor.fetchone():
         cursor.close()
         conn.rollback()
