@@ -119,7 +119,6 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise NotFound()
     
-<<<<<<< HEAD
     cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
     if not cursor.fetchone():
         cursor.close()
@@ -133,8 +132,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         raise NotFound
 
 
-=======
->>>>>>> d4643f9fa7392032b88ca2c6c70f130ce1fbc1e0
+    
     # 2. MemberSuspended if the member's status is suspended.
     cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
     if cursor.fetchone() == "suspended":
