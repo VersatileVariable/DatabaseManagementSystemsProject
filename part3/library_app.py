@@ -60,6 +60,7 @@ def find_members(conn, name_fragment):
         "SELECT member_id, first_name, last_name, email FROM `member` "
         "WHERE LOWER(first_name) LIKE LOWER(%s) OR LOWER(last_name) LIKE LOWER(%s) "
         "ORDER BY member_id",
+        
         #search both cols
         (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
     )
@@ -95,6 +96,7 @@ def member_history(conn, member_id):
         " JOIN `tool` `t`"
         " ON `c`.tool_id=`t`.tool_id"
         " WHERE `c`.member_id = %s", (member_id,)
+        "ORDER BY `c`.checkout_date, `c`.checkout_id"
     )
 
     history = cursor.fetchall()
@@ -111,11 +113,13 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
 
     # 1. NotFound if the member, tool, or staff member does not exist.
     cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
+    
     if not cursor.fetchone():
         cursor.close()
         conn.rollback()
         raise NotFound()
     
+<<<<<<< HEAD
     cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
     if not cursor.fetchone():
         cursor.close()
@@ -129,6 +133,8 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         raise NotFound
 
 
+=======
+>>>>>>> d4643f9fa7392032b88ca2c6c70f130ce1fbc1e0
     # 2. MemberSuspended if the member's status is suspended.
     cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
     if cursor.fetchone() == "suspended":
@@ -173,13 +179,21 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise BorrowingLimitReached()
 
-    
     checkout_id = None
 
 #!!! GEN CHECKOUT ID (maybe could be a rand?)
-#Try https://stackoverflow.com/questions/11088430/sql-select-insert-into-generate-unique-id 
+    cursor.execute(
+        "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=7))
+    )
 
+    #autoincrement
+    checkout_id = cursor.lastrowid
 
+    cursor.close()
+    conn.commit()
+    
     return checkout_id
 
 
@@ -203,7 +217,7 @@ def return_tool(conn, checkout_id, return_date):
         if checkout[4]:  # return_date is not None
             raise AlreadyReturned()
 
-        days_late = return_date - checkout[3]
+        days_late = (return_date - checkout[3]).days
         cursor.execute(
             #https://www.geeksforgeeks.org/sql/sql-subquery/
             "SELECT daily_late_fee FROM `category` WHERE category_id = (SELECT category_id FROM tool WHERE tool_id = %s)", (checkout[2],)
@@ -212,6 +226,12 @@ def return_tool(conn, checkout_id, return_date):
         daily_fee = cursor.fetchone()[0]
         
         fee = Decimal(str(max(0, days_late))) * daily_fee
+
+        cursor.execute(
+            "UPDATE `checkout` SET return_date = %s, late_fee = %s WHERE checkout_id = %s",
+            (return_date, fee, checkout_id)
+        )  
+        
         return fee
 
     except Exception: #check for exception message req
