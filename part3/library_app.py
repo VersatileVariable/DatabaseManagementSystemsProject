@@ -95,8 +95,9 @@ def member_history(conn, member_id):
         "SELECT `c`.checkout_id, `t`.name, `c`.checkout_date, `c`.due_date, `c`.return_date, `c`.late_fee FROM `checkout` `c`"
         " JOIN `tool` `t`"
         " ON `c`.tool_id=`t`.tool_id"
-        " WHERE `c`.member_id = %s", (member_id,)
-        "ORDER BY `c`.checkout_date, `c`.checkout_id"
+        " WHERE `c`.member_id = %s"
+        " ORDER BY `c`.checkout_date, `c`.checkout_id",
+        (member_id,)
     )
 
     history = cursor.fetchall()
@@ -120,14 +121,14 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         raise NotFound()
     
     # 2. MemberSuspended if the member's status is suspended.
-    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id))
+    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
     if cursor.fetchone() == "suspended":
         cursor.close()
         conn.rollback()
         raise MemberSuspended()
 
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
-    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id))
+    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
     if cursor.fetchone() == "needs_repair" or cursor.fetchone() == "retired":
         cursor.close()
         conn.rollback()
@@ -187,10 +188,12 @@ def return_tool(conn, checkout_id, return_date):
 
         checkout = cursor.fetchone()
 
-        #Raise NotFound if the checkout does not exist and AlreadyReturned if it already has a return date.
+        #Raise NotFoundif the checkout does not exist and AlreadyReturned if it already has a return date.
         if not checkout:
+            conn.rollback()
             raise NotFound()
         if checkout[4]:  # return_date is not None
+            conn.rollback()
             raise AlreadyReturned()
 
         days_late = (return_date - checkout[3]).days
@@ -207,7 +210,7 @@ def return_tool(conn, checkout_id, return_date):
             "UPDATE `checkout` SET return_date = %s, late_fee = %s WHERE checkout_id = %s",
             (return_date, fee, checkout_id)
         )  
-        
+
         return fee
 
     except Exception: #check for exception message req
