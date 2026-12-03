@@ -119,17 +119,30 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         cursor.close()
         conn.rollback()
         raise NotFound()
+
+    cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
+
+    cursor.execute("SELECT staff_id FROM `staff` WHERE staff_id = %s", (staff_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
     
     # 2. MemberSuspended if the member's status is suspended.
     cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
-    if cursor.fetchone() == "suspended":
+    if cursor.fetchone()[0] == "suspended":
         cursor.close()
         conn.rollback()
         raise MemberSuspended()
 
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
-    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
-    if cursor.fetchone() == "needs_repair" or cursor.fetchone() == "retired":
+    tool_conditions = ["needs_repair", "retired"]
+    tool_condition = cursor.execute("SELECT condition FROM `tool` WHERE tool_id = %s", (tool_id,))
+    if tool_condition in tool_conditions:
         cursor.close()
         conn.rollback()
         raise ToolUnavailable()
@@ -156,9 +169,9 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise BorrowingLimitReached()
 
-    checkout_id = None
 
-#!!! GEN CHECKOUT ID (maybe could be a rand?)
+    checkout_id = None
+    #Generate checkout id with autoincrement
     cursor.execute(
         "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
         "VALUES (%s, %s, %s, %s, %s)",
