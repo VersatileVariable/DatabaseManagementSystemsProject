@@ -107,14 +107,13 @@ def member_history(conn, member_id):
     
     return history
 
-
+#!!!
 def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     """Check out a tool and return the new checkout_id. See the handout for the checks and their order."""
     cursor = conn.cursor()
 
     # 1. NotFound if the member, tool, or staff member does not exist.
     cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
-    
     if not cursor.fetchone():
         cursor.close()
         conn.rollback()
@@ -140,24 +139,27 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         raise MemberSuspended()
 
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
+    tool_conditions = ["needs_repair", "retired"]
     cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
-    tool_condition =  cursor.fetchone()[0]
-
-    if tool_condition in ("needs_repair", "retired"):
+    tool_condition = cursor.fetchall()
+    if tool_condition in tool_conditions:
         cursor.close()
         conn.rollback()
         raise ToolUnavailable()
-
-    cursor.execute("SELECT COUNT(*) FROM `checkout` WHERE tool_id = %s AND return_date IS NULL", (tool_id,))
-    if cursor.fetchone()[0] > 0:
+    
+    #finds if already checked out
+    cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
+    values = cursor.fetchall()
+    if (None,) in values:
         cursor.close()
         conn.rollback()
-        raise ToolUnavailable()
-        
+        raise ToolUnavailable
+    
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
     cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
     category_id = cursor.fetchone()[0]
 
+    cursor.execute("SELECT requires_certification FROM `category` WHERE category_id = %s", (category_id,))
     requires_certification = cursor.fetchone()[0]
 
     if requires_certification:
