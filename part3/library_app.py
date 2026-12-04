@@ -114,7 +114,6 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
 
     # 1. NotFound if the member, tool, or staff member does not exist.
     cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
-    
     if not cursor.fetchone():
         cursor.close()
         conn.rollback()
@@ -147,7 +146,13 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         conn.rollback()
         raise ToolUnavailable()
     
-    #cursor.execute - NEEDS TO FIND IF IT IS ALREADY CHECKED OUT
+    #finds if already checked out
+    cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
+    values = cursor.fetchall()
+    if (None,) in values:
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable
     
     # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
     cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
