@@ -139,10 +139,9 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         raise MemberSuspended()
 
     # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
-    tool_conditions = ["needs_repair", "retired"]
     cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
-    tool_condition = cursor.fetchall()
-    if tool_condition in tool_conditions:
+    tool_condition = cursor.fetchall()[0][0]
+    if tool_condition in ("needs_repair", "retired"):
         cursor.close()
         conn.rollback()
         raise ToolUnavailable()
