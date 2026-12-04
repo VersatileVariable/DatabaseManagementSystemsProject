@@ -224,6 +224,7 @@ def return_tool(conn, checkout_id, return_date):
             (return_date, fee, checkout_id)
         )  
 
+        conn.commit()
         return fee
 
     except Exception: #check for exception message req
