@@ -55,6 +55,8 @@ def find_members(conn, name_fragment):
 
     members = []
     cursor = None
+
+    # Wrapped logic in try/except/finally to ensure rollback and cursor closure
     try:
         cursor = conn.cursor()
         cursor.execute(
@@ -66,19 +68,22 @@ def find_members(conn, name_fragment):
             (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
         )
 
+        # Fetch all matching members
         members = cursor.fetchall()
 
+        # Commit the transaction and return the list of members
         conn.commit()
+        return members
 
+    # In case of any exception, rollback the transaction and re-raise the exception
     except Exception:
         conn.rollback()
 
         raise
+    # Ensure the cursor is closed in the finally block to avoid open paths
     finally:
         if cursor is not None:
             cursor.close()
-
-    return members
 
 def member_history(conn, member_id):
     """Return [(checkout_id, tool_name, checkout_date, due_date, return_date, late_fee), ...] sorted by
@@ -87,18 +92,20 @@ def member_history(conn, member_id):
     history = []
 
     cursor = None
+
+    # Wrapped logic in try/except/finally to ensure rollback and cursor closure
     try:
         cursor = conn.cursor()
         cursor.execute(
             "SELECT member_id, first_name, last_name, email FROM `member` "
             "WHERE member_id = %s", (member_id,))
 
-        #1. member exist: "Raise NotFound if the member does not exist."
+        #1. Member exist: "Raise NotFound if the member does not exist."
         member = cursor.fetchone()
         if not member:
             raise NotFound()
 
-        #2. get history
+        #2. Get history
         cursor.execute(
             "SELECT `c`.checkout_id, `t`.name, `c`.checkout_date, `c`.due_date, `c`.return_date, `c`.late_fee FROM `checkout` `c`"
             " JOIN `tool` `t`"
@@ -108,11 +115,13 @@ def member_history(conn, member_id):
             (member_id,)
         )
 
+        # Fetch all matching history records
         history = cursor.fetchall()
 
+        # Commit the transaction and return the history
         conn.commit()
-    
         return history
+    
     except Exception:
         conn.rollback()
         raise  
@@ -125,6 +134,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     """Check out a tool and return the new checkout_id. See the handout for the checks and their order."""
     cursor = None
 
+    # Wrapped logic in try/except/finally to ensure rollback and cursor closure
     try:
         cursor = conn.cursor()
 
@@ -133,10 +143,12 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         if not cursor.fetchone():
             raise NotFound()
 
+        # 1.2 Check if tool exists
         cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
         if not cursor.fetchone():
             raise NotFound()
 
+        # 1.3 Check if staff exists
         cursor.execute("SELECT staff_id FROM `staff` WHERE staff_id = %s", (staff_id,))
         if not cursor.fetchone():
             raise NotFound()
@@ -162,34 +174,38 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
         category_id = cursor.fetchone()[0]
 
+            # Checking certification requirement and max loan days for the category
         cursor.execute(
             "SELECT requires_certification, max_loan_days " \
             "FROM `category` WHERE category_id = %s", (category_id,))
         requires_certification, max_loan_days = cursor.fetchone()
 
+        # Given there is a certification requirement, check if the member is certified for the category
         if requires_certification:
             cursor.execute("SELECT COUNT(*) FROM `certification` WHERE member_id = %s AND category_id = %s", (member_id, category_id))
             if cursor.fetchone()[0] == 0:
                 raise CertificationRequired()
+            
         # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
         cursor.execute("SELECT COUNT(*) FROM `checkout` WHERE member_id = %s AND return_date IS NULL", (member_id,))
         if cursor.fetchone()[0] >= BORROWING_LIMIT:
             raise BorrowingLimitReached()
 
 
-        #Generate checkout id with autoincrement
+        # Insert the new checkout record and return the new checkout_id.
         cursor.execute(
             "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
             "VALUES (%s, %s, %s, %s, %s)",
             (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=max_loan_days))
         )
 
-        #Autoincrement for a clean checkout_id
+        # Generate checkout ID with autoincrement based on the last inserted row ID
         checkout_id = cursor.lastrowid
 
+        # Commit the transaction and return the new checkout_id
         conn.commit()
-        
         return checkout_id
+    
     except Exception:
         conn.rollback()
         raise
@@ -204,6 +220,8 @@ def return_tool(conn, checkout_id, return_date):
     fee = Decimal("0.00")
 
     cursor = None
+
+    # Wrapped logic in try/except/finally to ensure rollback and cursor closure
     try:
         cursor = conn.cursor()
         cursor.execute(
@@ -211,6 +229,7 @@ def return_tool(conn, checkout_id, return_date):
             "WHERE checkout_id = %s", (checkout_id,)
         )
 
+        # Fetch the checkout record for the given checkout_id
         checkout = cursor.fetchone()
 
         #Raise NotFoundif the checkout does not exist and AlreadyReturned if it already has a return date.
@@ -219,24 +238,30 @@ def return_tool(conn, checkout_id, return_date):
         if checkout[4]:  # return_date is not None
             raise AlreadyReturned()
 
+        # Normalize return_date to a date object if it's a datetime
         if isinstance(return_date, datetime):
-            return_date = return_date.date()  #normalize
+            return_date = return_date.date()
 
+        # Calculate the number of days late
         days_late = (return_date - checkout[3]).days
         cursor.execute(
             #https://www.geeksforgeeks.org/sql/sql-subquery/
             "SELECT daily_late_fee FROM `category` WHERE category_id = (SELECT category_id FROM tool WHERE tool_id = %s)", (checkout[2],)
         )
 
+        # Fetch the daily late fee for the tool's category
         daily_fee = cursor.fetchone()[0]
-        
+
+        # Calculate the late fee based on the number of days late and the daily fee
         fee = Decimal(str(max(0, days_late))) * daily_fee
 
+        # Update the checkout record with the return date and calculated late fee
         cursor.execute(
             "UPDATE `checkout` SET return_date = %s, late_fee = %s WHERE checkout_id = %s",
             (return_date, fee, checkout_id)
         )  
 
+        # Commit the transaction and return the calculated late fee
         conn.commit()
         return fee
 
