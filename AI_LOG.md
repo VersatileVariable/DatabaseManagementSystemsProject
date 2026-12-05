@@ -403,3 +403,450 @@ Nothing is written to the database. The docstring says "record a return, store t
 conn.commit() is in an odd spot. Committing after a SELECT does nothing useful. The commit belongs after the write in point 3, once everything has succeeded.
 
 A tip that would have shown all of this sooner: while debugging, temporarily print the exception or re-raise it in the except block. That way the real error shows up instead of a silent None.
+
+
+December 3, 2026
+Tool: ChatGPT
+Purpose: General debugging and questioning based on debugging output
+
+Me:
+I am working on a project for my databases course. You are only allowed to help me as a TA in rubber duck style. You are NOT allowed to do the project for me.
+
+This is my professor's AI Policy in terms of this project. Do NOT allow me to ask anything that violates it, and do not violate it yourself:
+
+You may use AI assistants to explain concepts, interpret error messages, and help debug. You may not submit AI-generated designs, queries, or code you do not understand. Record any AI use in AI_LOG.md: the date, the tool, what you asked, and what you did with the answer.
+
+The final exam includes closed-note questions that use this project's schema. Students who did their own work will find them familiar; the log is a record of how you learned it.
+
+ChatGPT:
+Absolutely. I’ll act as a TA and rubber duck: I can explain database concepts, help you interpret errors, ask questions, and give hints as you work through your own designs and queries. I won’t do the project for you or provide work for you to submit without understanding it.
+
+I’ll also help you recognize when a request may conflict with your professor’s policy and remind you to record your AI use in AI_LOG.md, including the date, tool, what you asked, and what you did with the answer.
+
+What are you working on first?
+
+Me:
+Well, I'm working on this statement, and I've identified that the commented out part causes an error when it runs. I've tried multiple variations of these syntax, and haven't found one that works yet.
+
+cursor.execute(
+        "SELECT c.checkout_id, c.checkout_date, c.due_date, c.return_date, c.late_fee FROM checkout c"
+        #"JOIN tool t"
+        #"ON c.tool_id=t.tool_id"
+        "WHERE member_id = %s", (member_id,)
+    )
+
+ChatGPT:
+You’ve narrowed it down well. One thing to investigate is how Python combines the quoted strings before sending the query to the database.
+
+Adjacent string literals are joined exactly as written. For example:
+
+"FROM checkout"
+"WHERE member_id = %s"
+
+becomes:
+
+FROM checkoutWHERE member_id = %s
+Look at the boundaries between your FROM, JOIN, ON, and WHERE strings: where would SQL need spaces? You can also print the assembled query before executing it to see exactly what the database receives.
+
+After you fix that, consider whether member_id should be qualified with a table alias once you join the tables. If it still fails, share the exact error message and your updated attempt, and we can work through it together.
+
+Remember to record this exchange in AI_LOG.md, including what you tried after receiving the hint.
+
+Me:
+Can you help me understand this error? I'm trying to test a function, and I believe the issue is with the member_id I'm passing in. I have an int, but it seems to not like it?
+
+Traceback (most recent call last):
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/julias_testers.py", line 19, in <module>
+    checkoutTool = app.checkout_tool(conn, 1873, 237, 1, '2026-06-28')
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/library_app.py", line 133, in checkout_tool
+    cursor.execute("SELECT status FROM member WHERE member_id = %s", (member_id))
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/cursor_cext.py", line 328, in execute
+    prepared = self._connection.prepare_for_mysql(params)
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/connection_cext.py", line 957, in prepare_for_mysql
+    raise ProgrammingError(
+    ...<2 lines>...
+    )
+mysql.connector.errors.ProgrammingError: Could not process parameters: int(1873), it must be of type list, tuple or dict
+
+ChatGPT:
+Yes—the error involves member_id, but the integer itself is fine. The issue is the container that cursor.execute() expects for its parameters.
+
+Look closely at this part of your call:
+
+(member_id)
+
+In Python, parentheses around a single value don’t automatically make it a tuple; (1873) is still an integer. The error says the connector expected a list, tuple, or dictionary, but received an int.
+
+Compare that with the parameter you used in your earlier query:
+
+(member_id,)
+
+What do you think the comma changes? Try checking the type of each expression in Python, then see whether applying that observation to your function resolves the error.
+
+Remember to record what you asked and what you did with the explanation in AI_LOG.md.
+
+Me:
+Oh, yeah I was just missing some comma values. That was an oversight. Can you help clarify this as well?
+
+Traceback (most recent call last):
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/julias_testers.py", line 19, in <module>
+    checkoutTool = app.checkout_tool(conn, 1873, 237, 1, '2026-06-28')
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/library_app.py", line 155, in checkout_tool
+    cursor.execute("SELECT category_id FROM tool WHERE tool_id = %s", (tool_id,))
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/cursor_cext.py", line 315, in execute
+    self._connection.handle_unread_result()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/connection_cext.py", line 1121, in handle_unread_result
+    raise InternalError("Unread result found")
+mysql.connector.errors.InternalError: Unread result found
+
+ChatGTP:
+This error means a previous query returned results that haven’t all been read before this next cursor.execute() ran. The query on line 155 is where the connector noticed the problem; it may not be the query that caused it.
+
+Think of a SELECT as producing a set of rows. Before issuing another query on an unbuffered cursor, those results generally need to be consumed. For example, fetchone() reads one row; it doesn’t necessarily read every row a query returned.
+
+I’d start by looking at the SELECT statements earlier in checkout_tool:
+
+After each execute(), do you call a fetch method?
+If you use fetchone(), could that query return more than one row?
+Is there a branch where the function continues without fetching the result at all?
+If you share the code between the earlier query and line 155, we can trace which result is still unread together. Include the fix and what you learned in your AI_LOG.md entry.
+
+Me:
+So the issue is with this part:
+
+cursor.execute("SELECT return_date FROM checkout WHERE tool_id = %s", (tool_id,))
+    if cursor.fetchone() == None:
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable
+
+I was trying to look through the checkouts and see if there were any with the tool_id that hadn't yet been returned, because that would mean it is still out. But I guess there are multiple checkouts with the tool_id, so what I really need to do is find the most recent one, and evaluate that one I think?
+
+ChatGPT:
+You’re right that there may be multiple checkout rows for the same tool, and fetchone() only reads one of them. That can leave rows unread when you run the next query.
+
+There’s also a distinction in what your condition checks: cursor.fetchone() returns a row, or None if there are no more rows. A row whose return_date is SQL NULL is still a row—it isn’t the same thing as fetchone() returning None.
+
+Finding the most recent checkout is one possible approach, but consider a simpler question first:
+
+Can you ask the database for checkouts for this tool that have no return date, rather than retrieving every checkout and examining dates in Python?
+
+Think about how SQL tests for NULL, and what receiving a matching row would tell you about availability. Also consider how you’ll ensure the query’s results are fully consumed before your next query.
+
+What would your revised query and condition look like? Remember to record the discussion and what you do with it in AI_LOG.md.
+
+Me:
+I thought None represented NULL?
+
+ChatGPT:
+Yes! When MySQL Connector returns a SQL NULL value to Python, it represents that value as None. Your understanding is right.
+
+The subtlety is that fetchone() returns a row, usually as a tuple. For a query that selects just return_date, the results might look like this:
+
+Database result	What fetchone() returns
+One row with a NULL return date	(None,)
+One row with a return date	A tuple containing that date
+No matching row	None
+So in your condition, cursor.fetchone() == None asks whether there was a row at all, not whether the return date inside the row was NULL.
+
+Given that distinction, how might you check the value inside a fetched row? And if you filter for NULL in the SQL query, what would the presence of a row tell you?
+
+Me:
+So it should really be this?
+
+  cursor.execute("SELECT return_date FROM checkout WHERE tool_id = %s", (tool_id,))
+    if cursor.fetchall() == (None,):
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable
+
+ChatGPT:
+You’re getting closer: (None,) represents one row with a NULL return date. But fetchall() returns a list of rows, not a single row.
+
+For example, imagine the tool has two checkout records, one returned and one still out. The result could look like:
+
+[(some_date,), (None,)]
+
+So comparing the whole result to (None,) won’t detect that unreturned checkout. Using fetchall() does, however, consume all the results, which addresses the earlier unread-result error.
+
+Think through these two questions:
+
+If you keep this query, how could you examine each row’s return_date for None?
+Alternatively, if the SQL query returns only rows where return_date is NULL, what would an empty versus a nonempty result list mean?
+Try whichever approach makes more sense to you, and I can check your reasoning. Don’t forget to update AI_LOG.md with what you learned and tried.
+
+Me:
+So then how about this?
+
+cursor.execute("SELECT return_date FROM checkout WHERE tool_id = %s", (tool_id,))
+    values = cursor.fetchall()
+    if (None,) in values:
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable
+Yes, this matches the approach you described. Since you’re selecting only return_date, each result row is a one-item tuple. If any row contains SQL NULL, it will appear as (None,), so your condition detects an unreturned checkout.
+
+fetchall() also consumes the query results, which should prevent the unread-result error from this particular query. If there are no checkout records, values will be empty and the condition will be false.
+
+A useful test would be to try a tool with no checkout history, one with only returned checkouts, and one with an unreturned checkout. What behavior do you expect in each case?
+
+Remember to add what you tried and learned to AI_LOG.md.
+
+Me:
+Can you explain this error to me?
+
+Traceback (most recent call last):
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/connection_cext.py", line 354, in _open_connection
+    self._cmysql.connect(**cnx_kwargs)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+_mysql_connector.MySQLInterfaceError: Can't connect to MySQL server on '127.0.0.1:3306' (61)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/julias_testers.py", line 10, in <module>
+    conn = mysql.connector.connect(**DB_CONFIG, autocommit=False)
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/pooling.py", line 322, in connect
+    return CMySQLConnection(*args, **kwargs)
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/connection_cext.py", line 142, in __init__
+    self.connect(**kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/abstracts.py", line 1604, in connect
+    self._open_connection()
+    ~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/connection_cext.py", line 360, in _open_connection
+    raise get_mysql_exception(
+        err.errno, msg=err.msg, sqlstate=err.sqlstate
+    ) from err
+mysql.connector.errors.DatabaseError: 2003 (HY000): Can't connect to MySQL server on '127.0.0.1:3306' (61)
+juliaholzbach@Julias-MacBook-Pro-2 DatabaseManagementSystemsProject %
+
+ChatGPT:
+Your program is trying to connect to MySQL on your own computer at 127.0.0.1, port 3306, but the connection was refused. It fails while opening the connection, before your test function or SQL queries run.
+
+The most common explanation is that the MySQL server isn’t running, though it could also be running on a different port or on a different machine than the one in DB_CONFIG.
+
+To narrow it down on your Mac, try this in Terminal:
+
+lsof -nP -iTCP:3306 -sTCP:LISTEN
+
+This checks whether a program is listening for connections on port 3306. If it prints nothing, that supports the idea that nothing is accepting connections there. If it shows a process, share the output and we can investigate further.
+
+How do you normally start or connect to the database for this project—for example, through MySQL Workbench, Docker, or a school server? That will help us figure out the appropriate next step.
+
+Remember to record the error you asked about and what you try in AI_LOG.md.
+
+Me:
+It printed nothing
+
+
+ChatGPT:
+That means nothing is listening for TCP connections on port 3306 on your Mac right now. It’s consistent with MySQL being stopped, though it could also be running on another port or on another machine.
+
+For this project, do you normally run MySQL locally, use Docker, or connect to a school server? And has this same connection worked before? That will help us find the right way to get it running or check the connection settings.
+
+Me:
+Can you explain this error to me?
+
+Traceback (most recent call last):
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/julias_testers.py", line 24, in <module>
+    checkoutTool = app.checkout_tool(conn, 1873, 237, 1, '2026-06-28')
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/library_app.py", line 153, in checkout_tool
+    cursor.execute("SELECT category_id FROM tool WHERE tool_id = %s", (tool_id,))
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/cursor_cext.py", line 315, in execute
+    self._connection.handle_unread_result()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/site-packages/mysql/connector/connection_cext.py", line 1121, in handle_unread_result
+    raise InternalError("Unread result found")
+mysql.connector.errors.InternalError: Unread result found
+
+ChatGPT:
+This is the same “Unread result found” error we discussed earlier: a previous query returned results that the connector hasn’t finished reading. Line 153 is where the connector notices the problem, so the SELECT category_id query itself may be fine.
+
+Since execution reached checkout_tool, it appears your program successfully connected to the database this time.
+
+Earlier, you used fetchall() to consume the checkout query’s results. If that code is still in place, look at the other queries that execute before line 153, including any conditional branches:
+
+Does each SELECT have its results fetched before the next execute()?
+If you used fetchone(), could that query return more than one row?
+Could a condition skip fetching a result?
+Could you share the part of checkout_tool leading up to line 153? We can trace the queries together and identify which one is leaving a result unread. Remember to log what you ask and try in AI_LOG.md.
+
+Me:
+This is the code - but I do close it?
+
+#finds if already checked out
+    cursor.execute("SELECT return_date FROM checkout WHERE tool_id = %s", (tool_id,))
+    values = cursor.fetchall()
+    if (None,) in values:
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable
+
+ChatGPT:
+In this snippet, fetchall() consumes the results, so this query alone shouldn’t leave unread rows. Also, cursor.close() only runs inside the if, when an unreturned checkout is found and ToolUnavailable is raised. Otherwise, execution continues with the cursor open.
+
+Keeping the cursor open to run another query is fine. The thing to investigate is whether another query before line 153 leaves results unread.
+
+Could you share the rest of the function up to and including line 153? In particular, we can look at each execute() and its corresponding fetch.
+
+Me:
+Remember you are only supposed to be rubber duck ta. def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
+    """Check out a tool and return the new checkout_id. See the handout for the checks and their order."""
+    cursor = conn.cursor()
+
+    # 1. NotFound if the member, tool, or staff member does not exist.
+    cursor.execute("SELECT member_id FROM member WHERE member_id = %s", (member_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
+
+    cursor.execute("SELECT tool_id FROM tool WHERE tool_id = %s", (tool_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
+
+    cursor.execute("SELECT staff_id FROM staff WHERE staff_id = %s", (staff_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.rollback()
+        raise NotFound()
+    
+    # 2. MemberSuspended if the member's status is suspended.
+    cursor.execute("SELECT status FROM member WHERE member_id = %s", (member_id,))
+    if cursor.fetchone()[0] == "suspended":
+        cursor.close()
+        conn.rollback()
+        raise MemberSuspended()
+
+    # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
+    tool_conditions = ["needs_repair", "retired"]
+    tool_condition = cursor.execute("SELECT tool_condition FROM tool WHERE tool_id = %s", (tool_id,))
+    if tool_condition in tool_conditions:
+        cursor.close()
+        conn.rollback()
+        raise ToolUnavailable()
+    
+    #finds if already checked out
+    cursor.execute("SELECT return_date FROM checkout WHERE tool_id = %s", (tool_id,))
+    values = cursor.fetchall()
+    if (None,) in values:
+        cursor.close()
+
+ChatGPT: 
+You’re right—I’ll stick to hints and questions so you can work it out.
+
+Compare these two parts of your function:
+
+cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
+if cursor.fetchone()[0] == "suspended":
+
+tool_condition = cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
+if tool_condition in tool_conditions:
+
+In the first, what operation reads the row returned by the SELECT? In the second, are you reading the result row, or assigning the return value of execute() to tool_condition?
+
+Trace what happens after that second SELECT when the condition is false. Which operation comes next, and have you consumed the result of the condition query before you reach it?
+
+Your checkout query’s fetchall() does read its results, so look just before that query for the issue. After you try a change, feel free to share your reasoning and updated code. Remember to record what you asked and tried in AI_LOG.md.
+
+Me:
+Can you explain this error to me?
+
+ File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/library_app.py", line 184, in checkout_tool
+    (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=7))
+                                                  ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+TypeError: can only concatenate str (not "datetime.timedelta") to str
+
+ChatGPT:
+The error says checkout_date is a string, but timedelta(days=7) represents a span of time. Python can’t add a time span directly to text.
+
+In your earlier test call, you passed the date as '2026-06-28'. The quotes make it a string, even though it looks like a date.
+
+Think about what needs to happen before you can add seven days:
+
+Convert the text into a Python date or datetime value.
+Add the timedelta to that value.
+What type does your project handout say checkout_date should be? If it’s supposed to accept a string, you could look into datetime.strptime() and the format codes for a year, month, and day. If it’s supposed to accept a date object, consider what you need to change in your test call.
+
+Remember to record what you asked and how you used the explanation in AI_LOG.md.
+
+Me:
+I see this in my notes regarding dates:
+
+
+Rules for every function
+Each function receives an open connection conn as its first argument. Do not open or close connections yourself.
+Use parameterized queries (%s placeholders) for every query.
+Finish every transaction before returning: conn.commit() on success, conn.rollback() on failure. This includes read-only functions.
+Report rule violations by raising the exception classes in the starter file.
+Dates are passed in as Python date objects. Money is returned as Decimal.
+Set BORROWING_LIMIT at the top of the file to the value in your team's memo.
+That clarifies it: the function expects a Python date object, but your test passes a string. Since your notes specify the input type, think about changing the value in your test call rather than adding string conversion inside the function.
+
+ChatGPT:
+You can create a date object using Python’s datetime module. After that, your existing timedelta(days=7) expression can add seven days to it.
+
+What would your test call look like if you constructed a date for June 28, 2026 instead of passing '2026-06-28'? Make sure the date class is imported in your test file, too.
+
+Remember to log the question and what you changed in AI_LOG.md.
+
+Me:
+So I'm trying something like this now - but I'm not sure it's working?
+
+cd = datetime.datetime(checkout_date)
+    cursor.execute(
+        "INSERT INTO checkout (member_id, tool_id, staff_id, checkout_date, due_date) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (member_id, tool_id, staff_id, checkout_date, cd + timedelta(days=7))
+    )
+
+ChatGPT:
+The part to check is datetime.datetime(checkout_date). The datetime constructor expects separate components such as a year, month, and day; it doesn’t take an existing date object as its only argument.
+
+Your notes say checkout_date is already supposed to be a Python date object. A date object can be added directly to a timedelta, so think back to where that value comes from: did you update the argument in your test call to pass a date object instead of the string '2026-06-28'?
+
+You can check what the function is receiving by printing type(checkout_date) before the insert. What does it show? If there’s a new error, share the traceback and we can work through it.
+
+Remember to log what you tried and learned in AI_LOG.md.
+
+Me:
+Ok so there was an error in my tester file, but I fixed that. I'm still getting this error though?
+
+Traceback (most recent call last):
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/julias_testers.py", line 25, in <module>
+    checkoutTool = app.checkout_tool(conn, 1873, 736, 1, '2026-06-28')
+  File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/library_app.py", line 184, in checkout_tool
+    (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=7))
+                                                  ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+TypeError: can only concatenate str (not "datetime.timedelta") to str
+The traceback shows that the test call is still passing '2026-06-28' as a string. That explains why adding a timedelta still fails.
+
+Take another look at line 25 of julias_testers.py. Your project notes say the argument should be a Python date object. What could you use in place of the quoted string to construct one?
+
+If you believe you already changed that line, check that you saved the file and are running the same copy you edited—the traceback shows the path Python is using.
+
+Remember to record what you tried in AI_LOG.md.
+
+Me:
+Can you explain this error to me?
+File "/Users/juliaholzbach/jholzba/taylor/DatabaseManagementSystemsProject/part3/library_app.py", line 219, in return_tool
+    days_late = (return_date - checkout[3]).days
+                 ~~~~~~~~~~~~^~~~~~~~~~~~~
+TypeError: unsupported operand type(s) for -: 'datetime.datetime' and 'datetime.date'
+Python is telling you that the two values in this subtraction have different types:
+
+return_date is a datetime.datetime, which includes a date and a time.
+checkout[3] is a datetime.date, which contains just a date.
+Python doesn’t support subtracting one type directly from the other. Since your project notes say dates are passed as Python date objects, look at how you’re constructing return_date in your test call. Are you creating a datetime where you intended to create a date?
+
+You can print type(return_date) and type(checkout[3]) immediately before the subtraction to confirm. Then, after adjusting your test input, try it again and see what happens.
+
+Remember to record the error, what you asked, and what you changed in AI_LOG.md.
+
