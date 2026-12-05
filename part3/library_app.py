@@ -86,36 +86,41 @@ def member_history(conn, member_id):
 
     history = []
 
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT member_id, first_name, last_name, email FROM `member` "
-        "WHERE member_id = %s", (member_id,))
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT member_id, first_name, last_name, email FROM `member` "
+            "WHERE member_id = %s", (member_id,))
 
-    #1. member exist: "Raise NotFound if the member does not exist."
-    member = cursor.fetchone()
-    if not member:
-        cursor.close()
-        conn.rollback()
-        raise NotFound()
+        #1. member exist: "Raise NotFound if the member does not exist."
+        member = cursor.fetchone()
+        if not member:
+            raise NotFound()
 
-    #2. get history
-    cursor.execute(
-        "SELECT `c`.checkout_id, `t`.name, `c`.checkout_date, `c`.due_date, `c`.return_date, `c`.late_fee FROM `checkout` `c`"
-        " JOIN `tool` `t`"
-        " ON `c`.tool_id=`t`.tool_id"
-        " WHERE `c`.member_id = %s"
-        " ORDER BY `c`.checkout_date, `c`.checkout_id",
-        (member_id,)
-    )
+        #2. get history
+        cursor.execute(
+            "SELECT `c`.checkout_id, `t`.name, `c`.checkout_date, `c`.due_date, `c`.return_date, `c`.late_fee FROM `checkout` `c`"
+            " JOIN `tool` `t`"
+            " ON `c`.tool_id=`t`.tool_id"
+            " WHERE `c`.member_id = %s"
+            " ORDER BY `c`.checkout_date, `c`.checkout_id",
+            (member_id,)
+        )
 
-    history = cursor.fetchall()
+        history = cursor.fetchall()
 
-    cursor.close()
-    conn.commit()
+        conn.commit()
     
-    return history
+        return history
+    except Exception:
+        conn.rollback()
+        raise  
+    finally:
+        if cursor is not None:
+            cursor.close()
 
-#!!!
+
 def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     """Check out a tool and return the new checkout_id. See the handout for the checks and their order."""
     cursor = conn.cursor()
