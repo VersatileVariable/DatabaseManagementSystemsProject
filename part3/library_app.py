@@ -62,7 +62,7 @@ def find_members(conn, name_fragment):
             "WHERE LOWER(first_name) LIKE LOWER(%s) OR LOWER(last_name) LIKE LOWER(%s) "
             "ORDER BY member_id",
             
-            #search both cols
+            # Search both columns for the name fragment
             (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
         )
 
@@ -152,7 +152,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         if tool_condition in ("needs_repair", "retired"):
             raise ToolUnavailable()
         
-        #finds if already checked out
+        # 3.2 Finds if already checked out
         cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
         values = cursor.fetchall()
         if (None,) in values:
@@ -185,7 +185,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
             (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=max_loan_days))
         )
 
-        #autoincrement
+        #Autoincrement for a clean checkout_id
         checkout_id = cursor.lastrowid
 
         conn.commit()
@@ -241,7 +241,7 @@ def return_tool(conn, checkout_id, return_date):
         conn.commit()
         return fee
 
-    except Exception: #check for exception message req
+    except Exception: #Check for exception message requirement according to the rubric
         conn.rollback()
         raise
     finally:
