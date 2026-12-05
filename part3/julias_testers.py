@@ -29,9 +29,11 @@ member_id = 1,873
 # 237
 # 736
 # 1000
+#466
+#400
 dte = datetime.datetime(2026, 6, 28)
-checkoutTool = app.checkout_tool(conn, 1873, 736, 1, dte)
-print(checkoutTool)
+#checkoutTool = app.checkout_tool(conn, 1873, 400, 1, dte)
+#print(checkoutTool)
 
-
-#return_tool(conn, checkout_id, return_date)
+rd = datetime.datetime(2026, 7, 28)
+app.return_tool(conn, 23777, rd)
