@@ -227,10 +227,10 @@ def return_tool(conn, checkout_id, return_date):
         # Fetch the checkout record for the given checkout_id
         checkout = cursor.fetchone()
 
-        #Raise NotFoundif the checkout does not exist and AlreadyReturned if it already has a return date.
+        # Raise NotFound if the checkout does not exist and AlreadyReturned if it already has a return date.
         if not checkout:
             raise NotFound()
-        if checkout[4]:  # return_date is not None
+        if checkout[4]:  # Checkout[4] is the return_date field in the checkout record
             raise AlreadyReturned()
 
         # Normalize return_date to a date object if it's a datetime
@@ -238,7 +238,8 @@ def return_tool(conn, checkout_id, return_date):
             return_date = return_date.date()
 
         # Calculate the number of days late
-        days_late = (return_date - checkout[3]).days
+        due_date = checkout[3]
+        days_late = (return_date - due_date).days
         cursor.execute(
             #https://www.geeksforgeeks.org/sql/sql-subquery/
             "SELECT daily_late_fee FROM `category` WHERE category_id = (SELECT category_id FROM tool WHERE tool_id = %s)", (checkout[2],)
