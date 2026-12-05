@@ -224,6 +224,9 @@ def return_tool(conn, checkout_id, return_date):
             conn.rollback()
             raise AlreadyReturned()
 
+        if isinstance(return_date, datetime):
+            return_date = return_date.date()  #normalize
+
         days_late = (return_date - checkout[3]).days
         cursor.execute(
             #https://www.geeksforgeeks.org/sql/sql-subquery/
