@@ -216,10 +216,8 @@ def return_tool(conn, checkout_id, return_date):
 
         #Raise NotFoundif the checkout does not exist and AlreadyReturned if it already has a return date.
         if not checkout:
-            conn.rollback()
             raise NotFound()
         if checkout[4]:  # return_date is not None
-            conn.rollback()
             raise AlreadyReturned()
 
         if isinstance(return_date, datetime):
@@ -247,7 +245,8 @@ def return_tool(conn, checkout_id, return_date):
         conn.rollback()
         raise
     finally:
-        cursor.close()
+        if cursor is not None:
+            cursor.close()
 
 
 
