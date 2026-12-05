@@ -165,7 +165,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
         values = cursor.fetchall()
         if (None,) in values:
-            raise ToolUnavailable
+            raise ToolUnavailable()
         
         # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
         cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
