@@ -204,8 +204,9 @@ def return_tool(conn, checkout_id, return_date):
    
     fee = Decimal("0.00")
 
-    cursor = conn.cursor()
+    cursor = None
     try:
+        cursor = conn.cursor()
         cursor.execute(
             "SELECT checkout_id, member_id, tool_id, due_date, return_date FROM `checkout` "
             "WHERE checkout_id = %s", (checkout_id,)
