@@ -850,3 +850,261 @@ You can print type(return_date) and type(checkout[3]) immediately before the sub
 
 Remember to record the error, what you asked, and what you changed in AI_LOG.md.
 
+
+
+Dec. 4
+
+Claude: https://claude.ai/share/ad0b86a0-29d8-4ff0-8261-c3584cb95e0e
+
+Purpose: to receive an estimated grade on the project part 3 and reasons for deduction in order to correct errors
+
+Remember you can only use AI assistants to explain concepts, interpret error messages, and help debug. You may not submit AI-generated designs, queries, or code you do not understand. Record any AI use in AI_LOG.md: the date, the tool, what you asked, and what you did with the answer. Part 3: A Pyt
+
+PASTED
+
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
+
+PASTED
+
+Using this rubric and this code give a grade and reason for each rubric block, do not output code
+
+Estimated grade: 98 / 100, assuming the schema and Part 2 rules match
+
+Most of the rubric is scored by automated tests against a reference schema, team memo and Part 2 fee rule that I can't see. These scores assume that the column names, defaults and fee rule match what the code expects. The risks are listed at the end.
+
+Automated tests (90 / 90 if the assumptions hold)
+Rubric block	Score	Reason
+find_members: basic search	5 / 5	Lowercases both name columns and the search term, matches on first OR last name, and sorts by member_id. Returns the four columns asked for, in order.
+find_members: input with a quote	5 / 5	The search term goes in as a %s parameter, so O'Brien or O' is treated as plain data and can't break the SQL.
+member_history: correct rows	7 / 7	Joins checkout to tool to get the tool name, returns the six columns in the right order, and sorts by checkout_date then checkout_id.
+member_history: missing member	3 / 3	Looks up the member first and raises NotFound if there's no row.
+checkout_tool: successful checkout	10 / 10 (at risk)	Due date is the checkout date plus the category's max_loan_days, the new ID comes from lastrowid, and the return date is left empty. Risk: the INSERT never sets late_fee, so the "zero fee" check only passes if the column defaults to 0.00. If it defaults to NULL, this block likely fails.
+checkout_tool: missing member, tool, or staff	4 / 4	Three separate lookups, each raising NotFound, done first as the handout requires.
+checkout_tool: suspended member	4 / 4	Checks status against "suspended" after the existence checks. This works as long as the data stores it in lowercase.
+checkout_tool: tool already checked out	4 / 4	Raises ToolUnavailable if any checkout of the tool has no return date.
+checkout_tool: tool needs repair	3 / 3	Raises ToolUnavailable for needs_repair or retired, assuming the column is really called tool_condition.
+checkout_tool: certification required	5 / 5	Reads requires_certification from the category and checks for a matching certification row. It would miss an expiry date or similar condition if the schema has one.
+checkout_tool: borrowing limit	5 / 5	Counts open checkouts with ≥ BORROWING_LIMIT, so the memo's limit still succeeds and the next one raises. This depends on 4 being the number in your memo.
+return_tool: late return	10 / 10 (at risk)	Fee is days late × the category's daily_late_fee, computed in Decimal and stored with the return date. Risk: this is only right if the Part 2 rule is exactly that. A cap (such as replacement cost), a grace period or a flat fee would make it fail.
+return_tool: on-time return	4 / 4	max(0, days_late) gives a zero fee, and the Decimal result equals 0.00.
+return_tool: missing checkout	3 / 3	Raises NotFound when the lookup returns nothing.
+return_tool: already returned	3 / 3	Raises AlreadyReturned when return_date is already set.
+Transactions closed	15 / 15	All four functions commit on success and roll back on any exception, including the read-only ones and the paths that raise a library error.
+Code readability (8 / 10)
+Rubric block	Score	Reason
+Transaction handling	3 / 3	Every function uses the same try / commit / except-rollback-raise / finally-close pattern. One helper would be tidier, but the rubric counts a consistent pattern as full credit.
+Names and structure	2 / 3	Names are mostly clear. Deductions: the same try/except/finally block is copied four times, checkout_tool queries the member table twice and the tool table three times when one query each would do, return_tool uses bare positions like checkout[3] and checkout[4] instead of named variables, and values is a vague name.
+Comments	2 / 2	The numbered comments in checkout_tool explain the order of the checks, which is what the rubric asks for. A few comments are awkward (e.g., "#search both cols" sits inside the execute call), but overall they help.
+Clean code	1 / 2	No debug prints, but there is some dead code: initial values that are always overwritten (history, fee, checkout_id = None), an unused exception variable e, an unused date import, a stray backslash continuation inside a string, and a TODO-style note ("#check for exception message req"). Also, raise ToolUnavailable has no parentheses while every other raise does.
+What to check before submitting
+late_fee default: Confirm the checkout table defaults late_fee to 0.00. If it doesn't, the "successful checkout" block (10 pts) likely fails.
+Part 2 fee rule: Compare return_tool's calculation with your team's exact rule. The "late return" block (10 pts) depends on it.
+Column names: Make sure tool.name, tool_condition, requires_certification, max_loan_days and daily_late_fee match the reference library_setup.sql exactly.
+BORROWING_LIMIT: Check that 4 is the number in your team's memo.
+Wildcards (not graded): A search containing % or _ is treated as a wildcard. It won't affect the rubric, but it's worth knowing.
+
+Passing test_public.py against a fresh run of library_setup.sql will confirm points 1 and 3.
+
+what does: assuming the schema and Part 2 rules match mean??
+
+It means I graded your code without seeing the files it runs against, so a few scores rest on guesses.
+
+The autograder runs library_app.py against a real database built from the packet's library_setup.sql. I only had your code and the rubric, so I couldn't check two things.
+
+1. The schema (table and column names, defaults)
+
+Your queries use specific names such as tool.name, tool_condition, max_loan_days, daily_late_fee and requires_certification. If the reference schema calls any of these something else (for example condition instead of tool_condition, or tool_name instead of name), MySQL raises an "unknown column" error and those tests fail. I assumed the names are right.
+
+One default matters too. Your INSERT in checkout_tool never sets late_fee, so the new row gets whatever default the table defines. The rubric checks for "a zero fee." If the default is 0.00, you pass. If it's NULL, that 10-point test probably fails.
+
+2. The Part 2 late-fee rule
+
+The handout tells return_tool to use "the rule from Part 2," which your team wrote earlier and I haven't seen. Your code uses days late × the category's daily fee. If your Part 2 rule is exactly that, you're fine. If it adds anything else, such as a grace period, a maximum fee, or a cap at the tool's replacement cost, the "late return" test (10 points) would fail.
+
+The same goes for BORROWING_LIMIT = 4. I assumed that's the number in your team's memo.
+
+How to check all of this at once: run library_setup.sql in an empty database, point test_public.py at it, and see whether everything passes. A wrong column name will show up right away as an error. For the late fee, compare your code with the rule your team wrote in Part 2. For the default, look at how library_setup.sql creates the late_fee column in the checkout table.
+
+If you paste the CREATE TABLE statements from library_setup.sql and your Part 2 fee rule, I can tell you for sure whether those points are safe.
+
+Part 2: Implementation, Loading, and SQL In Part 2 you implement the reference schema in MySQL, clean and load your data packet, and write eight queries. Nearly all of Part 2 is graded automatically, so use the table and column names in the reference schema exactly. Your SQL files are run automatic
+
+PASTED
+
+part 2:
+
+Part 2 settles one of the two open questions and makes the other more serious.
+
+Settled: the late-fee rule matches
+
+Part 2 sets the fee as the number of days returned after the due date times the category's daily late fee. It is zero for tools returned on time and for tools still out. There's no grace period, cap or flat fee.
+
+Your return_tool follows exactly that rule: days late (never below zero) times the category's daily_late_fee. The late return (10) and on-time return (4) scores are now confirmed.
+
+The status and condition values are also confirmed. Part 2 stores them in lowercase with underscores, so your checks for "suspended", "needs_repair" and "retired" will match.
+
+More serious: the late_fee column
+
+Part 2 says "Every column is NOT NULL except checkout.return_date." So late_fee can't be NULL. Your INSERT in checkout_tool doesn't give it a value, so there are two possible outcomes:
+
+The reference schema has a default of 0.00 for late_fee. MySQL fills in 0.00 and everything works.
+It has no default. Recent MySQL versions run in strict mode by default, and strict mode rejects an INSERT that leaves out a NOT NULL column with no default. You'd get an error like "Field 'late_fee' doesn't have a default value," and every checkout would fail, not just the zero-fee check.
+
+In the second case, these blocks are at risk:
+
+Block	Points at risk
+checkout_tool: successful checkout	10
+checkout_tool: borrowing limit (the allowed checkout has to succeed first)	5
+Any other test that creates a checkout with your function before testing something else	possibly more
+
+Your rollback would still run, so the "Transactions closed" points are probably safe.
+
+The fix is small and removes the risk either way: add late_fee to the INSERT's column list and pass a zero Decimal as its value. Then it doesn't matter whether the schema has a default.
+
+Still unconfirmed: column names
+
+The Part 2 handout uses names like tool_name, category_name and member_email, but only as the output columns of the queries, which may be aliases. Your code reads t.name from the tool table. If the real column is tool_name, member_history would fail (10 points). You likely used the real names in your Part 2 schema.sql, so compare against that or against library_setup.sql.
+
+Updated estimate
+If you add late_fee to the INSERT and the column names match: 98 / 100, the same as before but with much less risk.
+If you leave the INSERT as is and the schema has no default for late_fee: roughly 83 or lower.
+
+Running test_public.py against a fresh library_setup.sql database will show a missing default right away, because the first successful checkout will error.
+
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
+
+PASTED
+
+regrade:
+
+Regrade: 98 / 100 if the schema has a default for late_fee (about 83 if not)
+
+Only comments changed in this version. The code behaves exactly as before, so the automated scores are the same, and the biggest risk is still there.
+
+What changed
+"#search both cols" now reads "# Search both columns for the name fragment." That's clearer.
+"#finds if already checked out" is now "# 3.2 Finds if already checked out." It fits the numbered checks better.
+"#autoincrement" is now "#Autoincrement for a clean checkout_id." That's about the same.
+"#check for exception message req" is now "#Check for exception message requirement according to the rubric." This still reads as a note to yourself rather than an explanation of the code, and a grader may count it as a leftover.
+Automated tests: 90 / 90 if the schema has a default
+Rubric block	Score	Reason
+find_members: basic search	5 / 5	Unchanged. Case-insensitive match on either name, sorted by member_id.
+find_members: input with a quote	5 / 5	Unchanged. The search term is parameterized.
+member_history: correct rows	7 / 7	Unchanged. Still depends on the tool table's column being name, not tool_name.
+member_history: missing member	3 / 3	Unchanged.
+checkout_tool: successful checkout	10 / 10, still at risk	Not fixed: the INSERT still leaves out late_fee. Part 2 makes that column NOT NULL, so if the reference schema has no default, every checkout fails.
+checkout_tool: missing member, tool, or staff	4 / 4	Unchanged.
+checkout_tool: suspended member	4 / 4	Unchanged. Part 2 confirms status is stored in lowercase.
+checkout_tool: tool already checked out	4 / 4	Unchanged.
+checkout_tool: tool needs repair	3 / 3	Unchanged. Part 2 confirms the needs_repair spelling.
+checkout_tool: certification required	5 / 5	Unchanged.
+checkout_tool: borrowing limit	5 / 5, at risk	The allowed checkout has to succeed before the extra one can raise, so this has the same late_fee risk.
+return_tool: late return	10 / 10	Confirmed by the Part 2 fee rule.
+return_tool: on-time return	4 / 4	Confirmed.
+return_tool: missing checkout	3 / 3	Unchanged.
+return_tool: already returned	3 / 3	Unchanged.
+Transactions closed	15 / 15	Unchanged. Every function commits or rolls back.
+Code readability: 8 / 10
+Rubric block	Score	Reason
+Transaction handling	3 / 3	Unchanged. All four functions use the same pattern.
+Names and structure	2 / 3	Unchanged. The same try/except/finally block is copied four times, the member and tool tables are queried more than once in checkout_tool, return_tool uses bare positions like checkout[3], and values is still a vague name.
+Comments	2 / 2	Slightly better than before. The numbered checks, now including 3.2, explain the order.
+Clean code	1 / 2	Unchanged. The dead code is still there: initial values that are always overwritten (history, fee, checkout_id = None), the unused e in find_members, the unused date import, and the stray backslash in the category query. raise ToolUnavailable still has no parentheses, and the reworded exception comment still looks like a leftover note.
+Changes that would actually move the grade
+Add late_fee to the INSERT with a zero value. This protects 15 or more points. It's the only change that matters for the automated tests.
+Delete the dead code listed above, and either delete the exception comment or replace it with something that explains the code. That could raise Clean code to 2 / 2.
+Optional: put the try/commit/rollback/close pattern in one helper, and fetch the member and tool rows once each in checkout_tool. That could raise Names and structure to 3 / 3.
+
+With all three done and the column names confirmed, you'd be looking at about 100 / 100.
+
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
+
+PASTED
+
+regrade:
+
+Regrade: 98 / 100 if the schema has a default for late_fee (about 83 if not)
+
+This version has real cleanup and many more comments, but the INSERT still leaves out late_fee. That's still the biggest risk.
+
+What changed
+Removed the unused e in find_members and the dead checkout_id = None. Both were good fixes.
+find_members now returns inside the try, like the other three functions, so the structure is more consistent.
+Added comments to nearly every step, plus a matching "Wrapped logic in try/except/finally…" note at the top of each function.
+Not changed: the INSERT, raise ToolUnavailable without parentheses, the unused date import, the stray backslash, and the exception comment in return_tool.
+Automated tests: 90 / 90 if the schema has a default
+Rubric block	Score	Reason
+find_members: basic search	5 / 5	Same behavior. Returning inside try changes nothing.
+find_members: input with a quote	5 / 5	Unchanged.
+member_history: correct rows	7 / 7	Unchanged. Still depends on the tool column being name.
+member_history: missing member	3 / 3	Unchanged.
+checkout_tool: successful checkout	10 / 10, still at risk	Still not fixed. late_fee is NOT NULL (Part 2), and the INSERT doesn't supply it. Without a schema default, every checkout errors.
+checkout_tool: missing member, tool, or staff	4 / 4	Unchanged.
+checkout_tool: suspended member	4 / 4	Unchanged.
+checkout_tool: tool already checked out	4 / 4	Unchanged.
+checkout_tool: tool needs repair	3 / 3	Unchanged.
+checkout_tool: certification required	5 / 5	Unchanged.
+checkout_tool: borrowing limit	5 / 5, at risk	Has the same late_fee risk, because the allowed checkout has to succeed first.
+return_tool: late return	10 / 10	Unchanged. Matches the Part 2 fee rule.
+return_tool: on-time return	4 / 4	Unchanged.
+return_tool: missing checkout	3 / 3	Unchanged.
+return_tool: already returned	3 / 3	Unchanged.
+Transactions closed	15 / 15	Unchanged.
+Code readability: 8 / 10
+Rubric block	Score	Reason
+Transaction handling	3 / 3	More consistent than before, since all four functions now return inside try.
+Names and structure	2 / 3	Unchanged. The try/except/finally block is still copied four times, the member and tool tables are still queried more than once in checkout_tool, return_tool still uses checkout[3] and checkout[4], and values is still vague.
+Comments	2 / 2	The numbered checks (1, 1.2, 1.3, 2, 3, 3.2, 4, 5) clearly explain the order, which is what the rubric asks for. Caution: many of the new comments just restate the line below them, such as "Fetch all matching members" above a fetchall, and the same "Wrapped logic…" note appears four times. A grader might find that noisy. One comment in checkout_tool, before the category query, is indented further than the code around it. The comment above lastrowid is slightly off: that line reads the ID MySQL already generated, it doesn't generate it.
+Clean code	1 / 2	Better, but leftovers remain: history = [], members = [] and fee = Decimal("0.00") are always overwritten (moving the returns inside try made members = [] dead too), date is imported but unused, and the backslash continuation in the category query is still there. The return_tool exception comment still reads like a note to yourself. A grader could reasonably give 1.5 here.
+What's still worth doing, in order
+Add late_fee to the INSERT with a zero value. This protects 15 or more points and matters more than everything else on this list combined.
+Remove the leftovers: the three always-overwritten initial values, the unused date import, the backslash, the bare raise ToolUnavailable, and the return_tool exception comment. That would likely earn Clean code 2 / 2.
+Trim the comments that only restate obvious lines, and keep the ones that explain order or reasoning.
+Optional: use one helper for the transaction pattern, and fetch the member and tool rows once each. That could earn Names and structure 3 / 3.
+
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
+
+PASTED
+
+REgrade:
+
+Regrade: 99 / 100 if the schema has a default for late_fee (about 84 if not)
+
+This version fixes the leftovers I flagged. Clean code goes up to full marks. The INSERT still leaves out late_fee, so that risk is the same as before.
+
+What changed
+Removed the dead initial values: members = [], history = [] and fee = Decimal("0.00").
+Fixed raise ToolUnavailable(), which now has parentheses like the other raises.
+Removed the stray backslash in the category query.
+Fixed the over-indented comment in checkout_tool.
+Removed the return_tool exception comment that read like a note to yourself.
+Reworded the lastrowid comment to "Get checkout ID…", which is now accurate.
+Not changed: the INSERT still has no late_fee.
+Automated tests: 90 / 90 if the schema has a default
+Rubric block	Score	Reason
+find_members: basic search	5 / 5	Unchanged.
+find_members: input with a quote	5 / 5	Unchanged.
+member_history: correct rows	7 / 7	Unchanged. Still depends on the tool column being name.
+member_history: missing member	3 / 3	Unchanged.
+checkout_tool: successful checkout	10 / 10, still at risk	Still not fixed. late_fee is NOT NULL, and the INSERT doesn't supply it. If the reference schema has no default, every checkout errors.
+checkout_tool: missing member, tool, or staff	4 / 4	Unchanged.
+checkout_tool: suspended member	4 / 4	Unchanged.
+checkout_tool: tool already checked out	4 / 4	Unchanged. Adding the parentheses doesn't change behavior.
+checkout_tool: tool needs repair	3 / 3	Unchanged.
+checkout_tool: certification required	5 / 5	Unchanged.
+checkout_tool: borrowing limit	5 / 5, at risk	Has the same late_fee risk.
+return_tool: late return	10 / 10	Unchanged.
+return_tool: on-time return	4 / 4	Unchanged.
+return_tool: missing checkout	3 / 3	Unchanged.
+return_tool: already returned	3 / 3	Unchanged.
+Transactions closed	15 / 15	Unchanged.
+Code readability: 9 / 10
+Rubric block	Score	Reason
+Transaction handling	3 / 3	The same pattern in all four functions.
+Names and structure	2 / 3	Unchanged. The try/except/finally block is still copied four times, checkout_tool still queries the member and tool tables more than once, return_tool still uses checkout[2], checkout[3] and checkout[4], and values is still vague.
+Comments	2 / 2	The numbered checks explain the order well. A minor caution remains: many comments restate the line below them (such as "Fetch all matching members"), and the "Wrapped logic…" note is repeated four times. There's also a typo: "NotFoundif" in return_tool.
+Clean code	2 / 2	Up from 1. No debug prints and no dead code left. The unused date import came with the starter file, so a grader is unlikely to count it against you.
+What's left
+Add late_fee to the INSERT with a zero value. This is the only remaining change that affects the automated tests, and it protects 15 or more points. You can check whether you need it by running test_public.py against a fresh library_setup.sql. If the first checkout fails with "Field 'late_fee' doesn't have a default value," you need the fix.
+Optional, for 1 more point: put the transaction pattern in one helper, fetch the member and tool rows once each in checkout_tool, and give the checkout[...] positions and values clearer names.
+Small fix: correct the "NotFoundif" typo.

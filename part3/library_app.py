@@ -171,9 +171,9 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
         cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
         category_id = cursor.fetchone()[0]
 
-            # Checking certification requirement and max loan days for the category
+        # Checking certification requirement and max loan days for the category
         cursor.execute(
-            "SELECT requires_certification, max_loan_days " \
+            "SELECT requires_certification, max_loan_days "
             "FROM `category` WHERE category_id = %s", (category_id,))
         requires_certification, max_loan_days = cursor.fetchone()
 
@@ -196,7 +196,7 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
             (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=max_loan_days))
         )
 
-        # Generate checkout ID with autoincrement based on the last inserted row ID
+        # Get checkout ID with autoincrement based on the last inserted row ID
         checkout_id = cursor.lastrowid
 
         # Commit the transaction and return the new checkout_id
@@ -260,7 +260,7 @@ def return_tool(conn, checkout_id, return_date):
         conn.commit()
         return fee
 
-    except Exception: #Check for exception message requirement according to the rubric
+    except Exception:
         conn.rollback()
         raise
     finally:
