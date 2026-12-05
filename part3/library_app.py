@@ -123,88 +123,80 @@ def member_history(conn, member_id):
 
 def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
     """Check out a tool and return the new checkout_id. See the handout for the checks and their order."""
-    cursor = conn.cursor()
+    cursor = None
 
-    # 1. NotFound if the member, tool, or staff member does not exist.
-    cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
-    if not cursor.fetchone():
-        cursor.close()
-        conn.rollback()
-        raise NotFound()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
-    if not cursor.fetchone():
-        cursor.close()
-        conn.rollback()
-        raise NotFound()
+        # 1. NotFound if the member, tool, or staff member does not exist.
+        cursor.execute("SELECT member_id FROM `member` WHERE member_id = %s", (member_id,))
+        if not cursor.fetchone():
+            raise NotFound()
 
-    cursor.execute("SELECT staff_id FROM `staff` WHERE staff_id = %s", (staff_id,))
-    if not cursor.fetchone():
-        cursor.close()
-        conn.rollback()
-        raise NotFound()
-    
-    # 2. MemberSuspended if the member's status is suspended.
-    cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
-    if cursor.fetchone()[0] == "suspended":
-        cursor.close()
-        conn.rollback()
-        raise MemberSuspended()
+        cursor.execute("SELECT tool_id FROM `tool` WHERE tool_id = %s", (tool_id,))
+        if not cursor.fetchone():
+            raise NotFound()
 
-    # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
-    cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
-    tool_condition = cursor.fetchall()[0][0]
-    if tool_condition in ("needs_repair", "retired"):
-        cursor.close()
-        conn.rollback()
-        raise ToolUnavailable()
-    
-    #finds if already checked out
-    cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
-    values = cursor.fetchall()
-    if (None,) in values:
-        cursor.close()
-        conn.rollback()
-        raise ToolUnavailable
-    
-    # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
-    cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
-    category_id = cursor.fetchone()[0]
+        cursor.execute("SELECT staff_id FROM `staff` WHERE staff_id = %s", (staff_id,))
+        if not cursor.fetchone():
+            raise NotFound()
+        
+        # 2. MemberSuspended if the member's status is suspended.
+        cursor.execute("SELECT status FROM `member` WHERE member_id = %s", (member_id,))
+        if cursor.fetchone()[0] == "suspended":
+            raise MemberSuspended()
 
-    cursor.execute(
-        "SELECT requires_certification, max_loan_days " \
-        "FROM `category` WHERE category_id = %s", (category_id,))
-    requires_certification, max_loan_days = cursor.fetchone()
+        # 3. ToolUnavailable if the tool is in needs_repair or retired condition, or is already checked out.
+        cursor.execute("SELECT tool_condition FROM `tool` WHERE tool_id = %s", (tool_id,))
+        tool_condition = cursor.fetchall()[0][0]
+        if tool_condition in ("needs_repair", "retired"):
+            raise ToolUnavailable()
+        
+        #finds if already checked out
+        cursor.execute("SELECT return_date FROM `checkout` WHERE tool_id = %s", (tool_id,))
+        values = cursor.fetchall()
+        if (None,) in values:
+            raise ToolUnavailable
+        
+        # 4. CertificationRequired if the tool's category requires certification and the member is not certified for it.
+        cursor.execute("SELECT category_id FROM `tool` WHERE tool_id = %s", (tool_id,))
+        category_id = cursor.fetchone()[0]
 
-    if requires_certification:
-        cursor.execute("SELECT COUNT(*) FROM `certification` WHERE member_id = %s AND category_id = %s", (member_id, category_id))
-        if cursor.fetchone()[0] == 0:
+        cursor.execute(
+            "SELECT requires_certification, max_loan_days " \
+            "FROM `category` WHERE category_id = %s", (category_id,))
+        requires_certification, max_loan_days = cursor.fetchone()
+
+        if requires_certification:
+            cursor.execute("SELECT COUNT(*) FROM `certification` WHERE member_id = %s AND category_id = %s", (member_id, category_id))
+            if cursor.fetchone()[0] == 0:
+                raise CertificationRequired()
+        # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
+        cursor.execute("SELECT COUNT(*) FROM `checkout` WHERE member_id = %s AND return_date IS NULL", (member_id,))
+        if cursor.fetchone()[0] >= BORROWING_LIMIT:
+            raise BorrowingLimitReached()
+
+
+        checkout_id = None
+        #Generate checkout id with autoincrement
+        cursor.execute(
+            "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=max_loan_days))
+        )
+
+        #autoincrement
+        checkout_id = cursor.lastrowid
+
+        conn.commit()
+        
+        return checkout_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        if cursor is not None:
             cursor.close()
-            conn.rollback()
-            raise CertificationRequired()
-    # 5. BorrowingLimitReached if the member already has BORROWING_LIMIT or more tools checked out.
-    cursor.execute("SELECT COUNT(*) FROM `checkout` WHERE member_id = %s AND return_date IS NULL", (member_id,))
-    if cursor.fetchone()[0] >= BORROWING_LIMIT:
-        cursor.close()
-        conn.rollback()
-        raise BorrowingLimitReached()
-
-
-    checkout_id = None
-    #Generate checkout id with autoincrement
-    cursor.execute(
-        "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
-        "VALUES (%s, %s, %s, %s, %s)",
-        (member_id, tool_id, staff_id, checkout_date, checkout_date + timedelta(days=max_loan_days))
-    )
-
-    #autoincrement
-    checkout_id = cursor.lastrowid
-
-    cursor.close()
-    conn.commit()
-    
-    return checkout_id
 
 
 def return_tool(conn, checkout_id, return_date):
