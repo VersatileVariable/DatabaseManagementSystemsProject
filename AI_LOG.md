@@ -1108,3 +1108,70 @@ What's left
 Add late_fee to the INSERT with a zero value. This is the only remaining change that affects the automated tests, and it protects 15 or more points. You can check whether you need it by running test_public.py against a fresh library_setup.sql. If the first checkout fails with "Field 'late_fee' doesn't have a default value," you need the fix.
 Optional, for 1 more point: put the transaction pattern in one helper, fetch the member and tool rows once each in checkout_tool, and give the checkout[...] positions and values clearer names.
 Small fix: correct the "NotFoundif" typo.
+
+
+
+
+Dec. 4
+
+Tool: Claude
+Purpose: generate test suite to run against library_app.py to help check automated rubric requirements
+
+Pasted text.txt
+
+Remember you can only use AI assistants to explain concepts, interpret error messages, and help debug. You may not submit AI-generated designs, queries, or code you do not understand. Record any AI use in AI_LOG.md: the date, the tool, what you asked, and what you did with the answer.
+
+based on the following information generate a test file for me to run against my library_app.py file:
+
+I'll write a test file for checking your own work. You don't submit it, so it doesn't break the rule against handing in AI-generated code. You should still add a line to AI_LOG.md saying you used it.
+
+I've written test_library_app.py. Put it in the same folder as library_app.py and run python test_library_app.py. I've only checked that the file has no syntax errors. I haven't run it against a real database, because I don't have your schema or data.
+
+Before you run it, fill in the CONFIG section at the top:
+
+Database login: edit DB_CONFIG, or set the DB_HOST, DB_USER, DB_PASSWORD and DB_NAME environment variables. Point it at the database where you ran library_setup.sql.
+Table and column names: I guessed names like member, tool and checkout. Change them to match what's in library_setup.sql.
+IDs from your data:
+a staff member
+an active member
+at least BORROWING_LIMIT + 1 tools that are available and need no certification
+a suspended member
+a tool that's checked out right now
+a tool that needs repair
+a tool that requires certification, plus a member who isn't certified for it
+expected_late_fee(): fill this in with your Part 2 late-fee rule so the test can check the amount.
+
+Any test whose settings are still blank is skipped instead of failing, so you can fill things in a bit at a time. Before every test it reloads library_setup.sql using the mysql command-line program, so each test starts from clean data. That program has to be installed and on your PATH.
+
+What it checks, in addition to each rubric item:
+
+Transactions: after every call, whether it returns normally or raises an error, it confirms your function closed its transaction (conn.in_transaction is false) and left the connection open. This matches the 15-point "Transactions closed" item.
+Commits: it reads the results through a second connection, so anything you forgot to commit won't show up and the test fails.
+Failed checkouts: a checkout that raises an error must not leave a new row behind.
+Order of checks: for example, a suspended member asking for a tool that needs repair should get MemberSuspended, not ToolUnavailable.
+Returns: a tool can be checked out again after it's returned, and a second return doesn't overwrite the first return date.
+
+Don't put this file in your zip. Add an entry to AI_LOG.md for it: today's date (2026-12-04), the tool you used, that you asked for a local test file, and what you did with it. If a test fails and you're not sure why, paste the error here and I can explain what it means.
+
+Test library app
+Code
+·PY
+
+Use the correct schema names and existing fixture IDs: staff 1, active member 2182, available tools [210, 216, 221, 223, 231, 233, 244, 245], suspended member 1856, checked-out tool 603, repair tool 214, retired tool 224, certification tool 209, uncertified member 1846, certified member 1853, and first-tool loan length 7 days
+
+I put all your fixture IDs into the updated test_library_app.py. I couldn't fill in the correct schema names, though. You only sent the assignment text, and the names are in library_setup.sql, which I don't have. So the table and column names are still my guesses:
+
+Setting	Current guess
+MEMBER_TABLE / MEMBER_COLS	member: member_id, first_name, last_name, email
+TOOL_TABLE / TOOL_COLS	tool: tool_id, tool_name
+CHECKOUT_TABLE / CHECKOUT_COLS	checkout: checkout_id, member_id, tool_id, staff_id, checkout_date, due_date, return_date, late_fee
+
+You can fix these in the CONFIG section by copying the names from the CREATE TABLE statements in library_setup.sql. Or attach that file (or just paste those statements) and I'll update them. If any name is wrong, the tests that read the database directly will fail with a MySQL "Unknown column" or "Table doesn't exist" error, not a real test failure.
+
+Two things to check about your data:
+
+Borrowing limit: eight available tools means the limit test works if your BORROWING_LIMIT is 7 or less. It also counts any tools member 2182 already has checked out.
+Late fee: expected_late_fee() is still blank, so the late-return test checks the fee's type and that it's stored, but skips the dollar amount until you fill in your Part 2 rule.
+Test library app
+Code
+·PY
