@@ -53,7 +53,6 @@ def find_members(conn, name_fragment):
     """Return [(member_id, first_name, last_name, email), ...] for members whose first or last name
     contains name_fragment, ignoring case, sorted by member_id."""
 
-    members = []
     cursor = None
 
     # Wrapped logic in try/except/finally to ensure rollback and cursor closure
@@ -88,8 +87,6 @@ def find_members(conn, name_fragment):
 def member_history(conn, member_id):
     """Return [(checkout_id, tool_name, checkout_date, due_date, return_date, late_fee), ...] sorted by
     checkout_date, then checkout_id. Raise NotFound if the member does not exist."""
-
-    history = []
 
     cursor = None
 
@@ -217,8 +214,6 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
 def return_tool(conn, checkout_id, return_date):
     """Record a return, store the late fee, and return the fee as a Decimal."""
    
-    fee = Decimal("0.00")
-
     cursor = None
 
     # Wrapped logic in try/except/finally to ensure rollback and cursor closure
