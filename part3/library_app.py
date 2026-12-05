@@ -70,7 +70,7 @@ def find_members(conn, name_fragment):
 
         conn.commit()
 
-    except Exception as e:
+    except Exception:
         conn.rollback()
 
         raise
@@ -177,7 +177,6 @@ def checkout_tool(conn, member_id, tool_id, staff_id, checkout_date):
             raise BorrowingLimitReached()
 
 
-        checkout_id = None
         #Generate checkout id with autoincrement
         cursor.execute(
             "INSERT INTO `checkout` (member_id, tool_id, staff_id, checkout_date, due_date) "
