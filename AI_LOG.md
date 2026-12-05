@@ -858,13 +858,8 @@ Claude: https://claude.ai/share/ad0b86a0-29d8-4ff0-8261-c3584cb95e0e
 
 Purpose: to receive an estimated grade on the project part 3 and reasons for deduction in order to correct errors
 
-Remember you can only use AI assistants to explain concepts, interpret error messages, and help debug. You may not submit AI-generated designs, queries, or code you do not understand. Record any AI use in AI_LOG.md: the date, the tool, what you asked, and what you did with the answer. Part 3: A Pyt
-
-PASTED
-
-""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
-
-PASTED
+Pasted text.txt
+Pasted text.txt
 
 Using this rubric and this code give a grade and reason for each rubric block, do not output code
 
@@ -927,9 +922,7 @@ How to check all of this at once: run library_setup.sql in an empty database, po
 
 If you paste the CREATE TABLE statements from library_setup.sql and your Part 2 fee rule, I can tell you for sure whether those points are safe.
 
-Part 2: Implementation, Loading, and SQL In Part 2 you implement the reference schema in MySQL, clean and load your data packet, and write eight queries. Nearly all of Part 2 is graded automatically, so use the table and column names in the reference schema exactly. Your SQL files are run automatic
-
-PASTED
+Pasted text.txt
 
 part 2:
 
@@ -971,9 +964,7 @@ If you leave the INSERT as is and the schema has no default for late_fee: roughl
 
 Running test_public.py against a fresh library_setup.sql database will show a missing default right away, because the first successful checkout will error.
 
-""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
-
-PASTED
+Pasted text.txt
 
 regrade:
 
@@ -1017,9 +1008,7 @@ Optional: put the try/commit/rollback/close pattern in one helper, and fetch the
 
 With all three done and the column names confirmed, you'd be looking at about 100 / 100.
 
-""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
-
-PASTED
+Pasted text.txt
 
 regrade:
 
@@ -1061,10 +1050,7 @@ Add late_fee to the INSERT with a zero value. This protects 15 or more points an
 Remove the leftovers: the three always-overwritten initial values, the unused date import, the backslash, the bare raise ToolUnavailable, and the return_tool exception comment. That would likely earn Clean code 2 / 2.
 Trim the comments that only restate obvious lines, and keep the ones that explain order or reasoning.
 Optional: use one helper for the transaction pattern, and fetch the member and tool rows once each. That could earn Names and structure 3 / 3.
-
-""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
-
-PASTED
+Pasted text.txt
 
 REgrade:
 
@@ -1109,6 +1095,93 @@ Add late_fee to the INSERT with a zero value. This is the only remaining change 
 Optional, for 1 more point: put the transaction pattern in one helper, fetch the member and tool rows once each in checkout_tool, and give the checkout[...] positions and values clearer names.
 Small fix: correct the "NotFoundif" typo.
 
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import date, datetime, timedelta from decimal import Dec
+
+PASTED
+
+regrade:
+
+This file is the same as the one you sent at 8:17. I compared them line by line and nothing has changed, so the grade is the same.
+
+99 / 100 if the reference schema gives late_fee a default; about 84 if it doesn't.
+
+Section	Score
+Automated tests	90 / 90 (15+ points at risk, see below)
+Transaction handling	3 / 3
+Names and structure	2 / 3
+Comments	2 / 2
+Clean code	2 / 2
+
+The three open items are all still there:
+
+The INSERT still leaves out late_fee. Part 2 makes that column NOT NULL. If the reference schema doesn't give it a default, every checkout fails, which puts the successful-checkout test (10) and the borrowing-limit test (5) at risk.
+The "NotFoundif" typo in return_tool's comment.
+Names and structure (optional, 1 point): the try/except/finally block is still copied four times, the member and tool tables are queried more than once in checkout_tool, and the checkout[2], checkout[3] and checkout[4] positions still have no names.
+
+If you meant to upload a newer version, it may not have saved before you attached it. Try sending it again.
+
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import datetime, timedelta from decimal import Decimal
+
+PASTED
+Reviewing the edits to the checkout code.
+Regrade: 99 / 100 if the schema has a default for late_fee (about 84 if not)
+
+There are three small changes this time. They don't change the score, and the INSERT still leaves out late_fee.
+
+What changed
+Removed the unused date import. Fine to do. The handout only says not to rename anything, and removing an unused import doesn't rename anything.
+return_tool now names due_date instead of using checkout[3] directly. That's clearer.
+New comment on checkout[4] explaining that it's the return_date field. That helps, though giving it a name like you did for due_date would be cleaner than explaining a bare position.
+Scores
+Section	Score	Notes
+Automated tests	90 / 90, 15+ points at risk	No behavior changed. The INSERT still has no late_fee, so the successful-checkout (10) and borrowing-limit (5) tests depend on the schema's default.
+Transaction handling	3 / 3	Unchanged.
+Names and structure	2 / 3	Slightly better with due_date, but checkout[2] and checkout[4] are still bare positions, the try/except/finally block is still copied four times, and checkout_tool still queries the member and tool tables more than once. Not enough for 3 / 3 yet.
+Comments	2 / 2	Unchanged. The "NotFoundif" typo is still there, now on line 229.
+Clean code	2 / 2	Unchanged.
+What's left
+late_fee in the INSERT. This is the only change that protects test points. It's been flagged in every regrade, so if you've decided to rely on the schema's default, run test_public.py against a fresh library_setup.sql to confirm it works. A missing default shows up on the very first checkout.
+For the last readability point: name checkout[2] and checkout[4] the way you named due_date. Even then, the copied try/except/finally block and the repeated member and tool lookups in checkout_tool would probably keep this at 2 / 3, so those are the bigger part of that point.
+The "NotFoundif" typo.
+
+""" Greenfield Tool Library: Part 3 starter file. Fill in every function. Do not rename anything in this file; the grading tests import these names directly. Read the Part 3 section of the handout for the full specification. """ from datetime import datetime, timedelta from decimal import Decimal
+
+PASTED
+Regrade: 96 / 100 if the schema has a default for late_fee (about 81 if not)
+
+This version adds a bug that costs 3 points. The fix is simple.
+
+The new bug: a missing checkout no longer raises NotFound
+
+In return_tool, you now read checkout[4] into return_date_check before checking whether checkout exists.
+
+When the checkout_id doesn't exist, fetchone() returns None. Python then fails trying to read position 4 of None and raises a TypeError before your if not checkout line ever runs. The grader expects NotFound, so this test now fails:
+
+return_tool: missing checkout: 3 → 0
+
+Your rollback still runs, because the TypeError is caught by except Exception, so the transaction points are safe.
+
+Fix: move the return_date_check line so it comes after the if not checkout: raise NotFound() check, between that check and the AlreadyReturned check. Order matters here: confirm the row exists first, then read from it.
+
+Other changes
+Fixed the "NotFoundif" typo.
+New typo: "chcek" in the comment above the new variable.
+Name: return_date_check is easy to confuse with the return_date parameter in the same function. Something like existing_return_date would make it clear that this is the value already stored in the database.
+Switched to an explicit is not None check for AlreadyReturned. That's clearer than before.
+Scores
+Section	Score	Notes
+return_tool: missing checkout	0 / 3	New bug: raises TypeError instead of NotFound.
+All other automated tests	87 / 87, 15+ points at risk	The INSERT still has no late_fee.
+Transaction handling	3 / 3	Unchanged.
+Names and structure	2 / 3	return_date_check is a confusing name, checkout[2] is still bare, and the copied try/except/finally block and repeated lookups remain.
+Comments	2 / 2	One typo ("chcek") replaced another.
+Clean code	2 / 2	Unchanged.
+To do, in priority order
+Move the return_date_check line below the NotFound check. This gets 3 points back right away.
+Add late_fee to the INSERT with a zero value, or confirm with test_public.py that the schema has a default.
+Rename return_date_check and fix "chcek."
+
+Once you've done #1, test_public.py or a quick call to return_tool with a made-up checkout ID will confirm it raises NotFound.
 
 # test suite gen
 
