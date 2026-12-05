@@ -54,21 +54,29 @@ def find_members(conn, name_fragment):
     contains name_fragment, ignoring case, sorted by member_id."""
 
     members = []
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT member_id, first_name, last_name, email FROM `member` "
+            "WHERE LOWER(first_name) LIKE LOWER(%s) OR LOWER(last_name) LIKE LOWER(%s) "
+            "ORDER BY member_id",
+            
+            #search both cols
+            (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
+        )
 
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT member_id, first_name, last_name, email FROM `member` "
-        "WHERE LOWER(first_name) LIKE LOWER(%s) OR LOWER(last_name) LIKE LOWER(%s) "
-        "ORDER BY member_id",
-        
-        #search both cols
-        (f'%{name_fragment}%', f'%{name_fragment}%') #https://www.cyberangles.org/blog/using-like-in-a-cursor-query-with-a-parameter-in-python-django/
-    )
+        members = cursor.fetchall()
 
-    members = cursor.fetchall()
+        conn.commit()
 
-    cursor.close()
-    conn.commit()
+    except Exception as e:
+        conn.rollback()
+
+        raise
+    finally:
+        if cursor is not None:
+            cursor.close()
 
     return members
 
